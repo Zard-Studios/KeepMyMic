@@ -36,6 +36,15 @@ keepmymic stop
 brew uninstall keepmymic
 ```
 
+## Diagnóstico
+
+```sh
+keepmymic doctor
+keepmymic logs --follow
+```
+
+`keepmymic doctor` comprueba que el servicio esté activo, muestra la entrada predeterminada, todos los micrófonos con su tipo (integrado, USB, Bluetooth...) y el registro reciente. Pega su salida en una issue si algo falla. `keepmymic logs` muestra cada vez que KeepMyMic restauró tu micrófono.
+
 ## Problemas
 
 Si Homebrew dice que el tap no es de confianza, ejecuta `brew trust zard-studios/tap` y reintenta.

@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <string.h>
 
-#define VERSION "1.1.0"
+#define VERSION "1.2.0"
 
 static CFStringRef g_last_uid = NULL; // UID of the last non-Bluetooth input used
 
@@ -90,6 +90,76 @@ static void set_default_input(AudioDeviceID d) {
     AudioObjectSetPropertyData(kAudioObjectSystemObject, &kDefaultIn, 0, NULL, sizeof d, &d);
 }
 
+static void device_name(AudioDeviceID d, char *buf, size_t n) {
+    AudioObjectPropertyAddress a = {kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    CFStringRef s = NULL;
+    UInt32 size = sizeof s;
+    buf[0] = 0;
+    if (AudioObjectGetPropertyData(d, &a, 0, NULL, &size, &s) == noErr && s) {
+        CFStringGetCString(s, buf, (CFIndex)n, kCFStringEncodingUTF8);
+        CFRelease(s);
+    }
+}
+
+static const char *transport_name(AudioDeviceID d) {
+    switch (transport(d)) {
+    case kAudioDeviceTransportTypeBuiltIn: return "built-in";
+    case kAudioDeviceTransportTypeBluetooth:
+    case kAudioDeviceTransportTypeBluetoothLE: return "bluetooth";
+    case kAudioDeviceTransportTypeUSB: return "usb";
+    case kAudioDeviceTransportTypeVirtual: return "virtual";
+    case kAudioDeviceTransportTypeAggregate: return "aggregate";
+    default: return "other";
+    }
+}
+
+static void logf_(const char *what, AudioDeviceID from, AudioDeviceID to) {
+    char a[256], b[256];
+    device_name(from, a, sizeof a);
+    device_name(to, b, sizeof b);
+    printf("%s: \"%s\" -> \"%s\"\n", what, a, b);
+    fflush(stdout);
+}
+
+static int doctor(void) {
+    char name[256];
+    printf("KeepMyMic %s\n\n", VERSION);
+
+    printf("Service\n");
+    fflush(stdout);
+    if (system("pgrep -x keepmymic >/dev/null 2>&1 && echo '  running (a keepmymic process is active)' || echo '  NOT running -> run: keepmymic setup'") != 0) return 1;
+    system("brew services list 2>/dev/null | grep keepmymic | sed 's/^/  brew: /'");
+
+    printf("\nDefault input\n");
+    AudioDeviceID cur = default_input();
+    if (cur == kAudioObjectUnknown) printf("  none\n");
+    else {
+        device_name(cur, name, sizeof name);
+        printf("  %s [%s]%s\n", name, transport_name(cur), is_bluetooth(cur) ? "  <- Bluetooth: KeepMyMic should be replacing this" : "");
+    }
+
+    printf("\nInput devices\n");
+    AudioObjectPropertyAddress a = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, NULL, &size) == noErr) {
+        AudioDeviceID *ids = malloc(size);
+        if (ids && AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &size, ids) == noErr)
+            for (UInt32 i = 0; i < size / sizeof *ids; i++)
+                if (has_input(ids[i])) {
+                    device_name(ids[i], name, sizeof name);
+                    printf("  %s [%s]%s\n", name, transport_name(ids[i]), ids[i] == cur ? " (default)" : "");
+                }
+        free(ids);
+    }
+    AudioDeviceID bi = builtin_input();
+    if (bi == kAudioObjectUnknown) printf("  warning: no built-in input found (fallback unavailable)\n");
+
+    printf("\nRecent log\n");
+    fflush(stdout);
+    system("f=\"$(brew --prefix 2>/dev/null)/var/log/keepmymic.log\"; [ -f \"$f\" ] && tail -n 15 \"$f\" | sed 's/^/  /' || echo '  (no log yet: it fills when KeepMyMic switches a microphone)'");
+    return 0;
+}
+
 static void handle_change(void) {
     AudioDeviceID cur = default_input();
     if (cur == kAudioObjectUnknown) return;
@@ -97,7 +167,7 @@ static void handle_change(void) {
 
     AudioDeviceID target = g_last_uid ? from_uid(g_last_uid) : kAudioObjectUnknown;
     if (target == kAudioObjectUnknown || !has_input(target) || is_bluetooth(target)) target = builtin_input();
-    if (target != kAudioObjectUnknown && target != cur) set_default_input(target);
+    if (target != kAudioObjectUnknown && target != cur) { set_default_input(target); logf_("restored input", cur, target); }
 }
 
 static OSStatus on_change(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *ctx) {
@@ -108,9 +178,14 @@ static OSStatus on_change(AudioObjectID o, UInt32 n, const AudioObjectPropertyAd
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--version")) { puts("keepmymic " VERSION); return 0; }
+    if (argc > 1 && !strcmp(argv[1], "doctor")) return doctor();
+    if (argc > 1 && !strcmp(argv[1], "logs")) {
+        int f = argc > 2 && !strcmp(argv[2], "--follow");
+        return system(f ? "tail -n 50 -f \"$(brew --prefix)/var/log/keepmymic.log\"" : "tail -n 50 \"$(brew --prefix)/var/log/keepmymic.log\"");
+    }
     if (argc > 1 && !strcmp(argv[1], "setup")) { execlp("brew", "brew", "services", "start", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
     if (argc > 1 && !strcmp(argv[1], "stop")) { execlp("brew", "brew", "services", "stop", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
-    if (argc > 1) { fputs("usage: keepmymic [setup | stop | --version]\n  setup   start KeepMyMic now and at every login\n  stop    stop it\nWith no arguments it runs in the foreground.\n", stderr); return 2; }
+    if (argc > 1) { fputs("usage: keepmymic [setup | stop | doctor | logs [--follow] | --version]\n  setup   start KeepMyMic now and at every login\n  stop    stop it\n  doctor  check service, default input and devices\n  logs    show what KeepMyMic did (--follow for live)\nWith no arguments it runs in the foreground.\n", stderr); return 2; }
 
     handle_change();
     if (AudioObjectAddPropertyListener(kAudioObjectSystemObject, &kDefaultIn, on_change, NULL) != noErr) {

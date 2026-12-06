@@ -33,6 +33,7 @@ Select your language / Seleziona la tua lingua:
 - Remembers your last non-Bluetooth mic (built-in, USB, audio interface) and puts it back.
 - Zero configuration: pick another mic by hand and it learns it.
 - Your AirPods keep working as output.
+- `keepmymic doctor` and `keepmymic logs` for quick diagnostics.
 
 ## 🤝 Credits
 

@@ -15,6 +15,8 @@ class Keepmymic < Formula
   service do
     run [opt_bin/"keepmymic"]
     keep_alive true
+    log_path var/"log/keepmymic.log"
+    error_log_path var/"log/keepmymic.log"
     process_type :background
   end
 
