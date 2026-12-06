@@ -1,27 +1,41 @@
 # KeepMyMic
 
-A tiny background tool that stops AirPods (and other Bluetooth headsets) from taking over your Mac's microphone.
+A tiny background tool that stops AirPods (and other Bluetooth headsets) from taking over your Mac's microphone, so their sound quality stays crisp.
 
-When a Bluetooth headset becomes the input device, macOS switches it to the call profile and output quality collapses. `keepmymic` sleeps until the default input changes. If the new input is Bluetooth, it puts back the last non-Bluetooth input you used (built-in mic, USB mic, audio interface...). Your AirPods keep working as output.
+<div align="center">
 
-- One C file, no dependencies, no polling, no UI, no network.
-- Nothing to configure: pick another non-Bluetooth mic by hand and it learns it.
-- If nothing was remembered yet, it falls back to the built-in microphone.
+[![Homebrew tap](https://img.shields.io/badge/Homebrew-zard--studios%2Ftap-blue)](https://github.com/Zard-Studios/homebrew-tap)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![Size](https://img.shields.io/badge/binary-~34%20KB-orange)
 
-## Install
+</div>
+
+## 🚀 Quick Setup
 
 ```sh
-brew tap zard-studios/tap
-brew install keepmymic
+brew install zard-studios/tap/keepmymic
 brew services start keepmymic
 ```
 
-Or from source: `make && make install`.
+## 🌍 Setup & Documentation / Configurazione
 
-## Limits
+Select your language / Seleziona la tua lingua:
 
-If you really want the AirPods microphone, stop the service (`brew services stop keepmymic`).
+- [English 🇬🇧 (Setup Guide)](Tutorial/README.en.md)
+- [Italiano 🇮🇹 (Guida all'installazione)](Tutorial/README.it.md)
+- [Español 🇪🇸 (Guía de instalación)](Tutorial/README.es.md)
+- [Français 🇫🇷 (Guide d'installation)](Tutorial/README.fr.md)
 
-## License
+## ✨ Highlights
 
-MIT, Zard Studios.
+- One C file, no dependencies, no UI, no network, no polling.
+- Sleeps until macOS changes the default input, then acts instantly.
+- Remembers your last non-Bluetooth mic (built-in, USB, audio interface) and puts it back.
+- Zero configuration: pick another mic by hand and it learns it.
+- Your AirPods keep working as output.
+
+## 🤝 Credits
+
+Created by Zard Studios.
+
+Copyright (c) 2026 Zard Studios. Released under the MIT License.
