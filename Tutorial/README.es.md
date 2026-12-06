@@ -36,6 +36,14 @@ keepmymic stop
 brew uninstall keepmymic
 ```
 
+## Actualización
+
+```sh
+keepmymic update
+```
+
+Actualiza solo KeepMyMic (ningún otro paquete de Homebrew) y reinicia el servicio si estaba activo.
+
 ## Diagnóstico
 
 ```sh

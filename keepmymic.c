@@ -13,7 +13,7 @@
 #include <unistd.h>
 #include <string.h>
 
-#define VERSION "1.2.0"
+#define VERSION "1.3.0"
 
 static CFStringRef g_last_uid = NULL; // UID of the last non-Bluetooth input used
 
@@ -183,9 +183,17 @@ int main(int argc, char **argv) {
         int f = argc > 2 && !strcmp(argv[2], "--follow");
         return system(f ? "tail -n 50 -f \"$(brew --prefix)/var/log/keepmymic.log\"" : "tail -n 50 \"$(brew --prefix)/var/log/keepmymic.log\"");
     }
+    if (argc > 1 && !strcmp(argv[1], "update")) {
+        return system(
+            "was=0; pgrep -x keepmymic >/dev/null 2>&1 && was=1; "
+            "git -C \"$(brew --repo zard-studios/tap)\" pull --ff-only -q || { echo 'keepmymic: could not refresh the tap'; exit 1; }; "
+            "HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade zard-studios/tap/keepmymic || exit 1; "
+            "[ $was = 1 ] && brew services restart keepmymic; "
+            "keepmymic --version") == 0 ? 0 : 1;
+    }
     if (argc > 1 && !strcmp(argv[1], "setup")) { execlp("brew", "brew", "services", "start", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
     if (argc > 1 && !strcmp(argv[1], "stop")) { execlp("brew", "brew", "services", "stop", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
-    if (argc > 1) { fputs("usage: keepmymic [setup | stop | doctor | logs [--follow] | --version]\n  setup   start KeepMyMic now and at every login\n  stop    stop it\n  doctor  check service, default input and devices\n  logs    show what KeepMyMic did (--follow for live)\nWith no arguments it runs in the foreground.\n", stderr); return 2; }
+    if (argc > 1) { fputs("usage: keepmymic [setup | stop | update | doctor | logs [--follow] | --version]\n  setup   start KeepMyMic now and at every login\n  stop    stop it\n  update  upgrade KeepMyMic only and restart the service\n  doctor  check service, default input and devices\n  logs    show what KeepMyMic did (--follow for live)\nWith no arguments it runs in the foreground.\n", stderr); return 2; }
 
     handle_change();
     if (AudioObjectAddPropertyListener(kAudioObjectSystemObject, &kDefaultIn, on_change, NULL) != noErr) {
