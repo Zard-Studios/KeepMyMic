@@ -10,9 +10,10 @@
 #include <dispatch/dispatch.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 
-#define VERSION "1.0.0"
+#define VERSION "1.1.0"
 
 static CFStringRef g_last_uid = NULL; // UID of the last non-Bluetooth input used
 
@@ -107,7 +108,9 @@ static OSStatus on_change(AudioObjectID o, UInt32 n, const AudioObjectPropertyAd
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--version")) { puts("keepmymic " VERSION); return 0; }
-    if (argc > 1) { fputs("usage: keepmymic [--version]\nRuns in the foreground; use `brew services start keepmymic`.\n", stderr); return 2; }
+    if (argc > 1 && !strcmp(argv[1], "setup")) { execlp("brew", "brew", "services", "start", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
+    if (argc > 1 && !strcmp(argv[1], "stop")) { execlp("brew", "brew", "services", "stop", "keepmymic", (char *)NULL); perror("keepmymic: cannot run brew"); return 1; }
+    if (argc > 1) { fputs("usage: keepmymic [setup | stop | --version]\n  setup   start KeepMyMic now and at every login\n  stop    stop it\nWith no arguments it runs in the foreground.\n", stderr); return 2; }
 
     handle_change();
     if (AudioObjectAddPropertyListener(kAudioObjectSystemObject, &kDefaultIn, on_change, NULL) != noErr) {

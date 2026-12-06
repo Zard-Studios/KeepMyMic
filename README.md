@@ -14,7 +14,7 @@ A tiny background tool that stops AirPods (and other Bluetooth headsets) from ta
 
 ```sh
 brew install zard-studios/tap/keepmymic
-brew services start keepmymic
+keepmymic setup
 ```
 
 ## 🌍 Setup & Documentation / Configurazione

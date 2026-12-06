@@ -8,7 +8,7 @@ Quando le AirPods diventano il microfono del Mac, macOS le passa al profilo chia
 
 ```sh
 brew install zard-studios/tap/keepmymic
-brew services start keepmymic
+keepmymic setup
 ```
 
 Parte al login e consuma pochissime risorse.
@@ -24,15 +24,15 @@ Se scegli un altro microfono non Bluetooth in Impostazioni di Sistema, diventa i
 ## Usare il microfono delle AirPods di proposito
 
 ```sh
-brew services stop keepmymic
+keepmymic stop
 ```
 
-Riavvialo con `brew services start keepmymic`.
+Riavvialo con `keepmymic setup`.
 
 ## Disinstallazione
 
 ```sh
-brew services stop keepmymic
+keepmymic stop
 brew uninstall keepmymic
 ```
 
