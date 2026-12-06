@@ -1,8 +1,8 @@
 class Keepmymic < Formula
   desc "Keeps Bluetooth headsets from hijacking the Mac microphone input"
   homepage "https://github.com/Zard-Studios/KeepMyMic"
-  url "https://github.com/Zard-Studios/KeepMyMic/archive/refs/tags/v1.1.0.tar.gz"
-  sha256 "2646820059055b592cdd85b345b7bc552e029b5dd8e1ce84e955c3f2611383a9"
+  url "https://github.com/Zard-Studios/KeepMyMic/archive/refs/tags/v1.2.0.tar.gz"
+  sha256 "286870b4910907bce8b51ddbe1b70cb1e07c73cdfc182a2d6750d7d7b21e5f83"
   license "MIT"
 
   depends_on :macos
