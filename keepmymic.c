@@ -1,0 +1,118 @@
+// KeepMyMic - keep Bluetooth headsets (AirPods) from hijacking the Mac's microphone.
+// Copyright (c) 2026 Zard Studios. MIT License.
+//
+// Sleeps until macOS changes the default input device. If the new one is Bluetooth,
+// the last non-Bluetooth input you used is restored, so the AirPods keep high-quality
+// audio output instead of dropping to the phone-call codec.
+
+#include <CoreAudio/CoreAudio.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <dispatch/dispatch.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define VERSION "1.0.0"
+
+static CFStringRef g_last_uid = NULL; // UID of the last non-Bluetooth input used
+
+static const AudioObjectPropertyAddress kDefaultIn = {
+    kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+
+static int has_input(AudioDeviceID d) {
+    AudioObjectPropertyAddress a = {kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain};
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(d, &a, 0, NULL, &size) != noErr || size == 0) return 0;
+    AudioBufferList *l = malloc(size);
+    int ok = 0;
+    if (l && AudioObjectGetPropertyData(d, &a, 0, NULL, &size, l) == noErr)
+        for (UInt32 i = 0; i < l->mNumberBuffers; i++) if (l->mBuffers[i].mNumberChannels) ok = 1;
+    free(l);
+    return ok;
+}
+
+static UInt32 transport(AudioDeviceID d) {
+    AudioObjectPropertyAddress a = {kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 t = 0, size = sizeof t;
+    AudioObjectGetPropertyData(d, &a, 0, NULL, &size, &t);
+    return t;
+}
+
+static int is_bluetooth(AudioDeviceID d) {
+    UInt32 t = transport(d);
+    return t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE;
+}
+
+static CFStringRef copy_uid(AudioDeviceID d) {
+    AudioObjectPropertyAddress a = {kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    CFStringRef s = NULL;
+    UInt32 size = sizeof s;
+    return AudioObjectGetPropertyData(d, &a, 0, NULL, &size, &s) == noErr ? s : NULL;
+}
+
+static AudioDeviceID from_uid(CFStringRef uid) {
+    AudioObjectPropertyAddress a = {kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    AudioDeviceID d = kAudioObjectUnknown;
+    UInt32 size = sizeof d;
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof uid, &uid, &size, &d) != noErr) return kAudioObjectUnknown;
+    return d;
+}
+
+static AudioDeviceID default_input(void) {
+    AudioDeviceID d = kAudioObjectUnknown;
+    UInt32 size = sizeof d;
+    AudioObjectGetPropertyData(kAudioObjectSystemObject, &kDefaultIn, 0, NULL, &size, &d);
+    return d;
+}
+
+static AudioDeviceID builtin_input(void) {
+    AudioObjectPropertyAddress a = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 size = 0;
+    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, NULL, &size) != noErr) return kAudioObjectUnknown;
+    AudioDeviceID *ids = malloc(size);
+    AudioDeviceID found = kAudioObjectUnknown;
+    if (ids && AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &size, ids) == noErr)
+        for (UInt32 i = 0; i < size / sizeof *ids && !found; i++)
+            if (transport(ids[i]) == kAudioDeviceTransportTypeBuiltIn && has_input(ids[i])) found = ids[i];
+    free(ids);
+    return found;
+}
+
+static void remember(AudioDeviceID d) {
+    CFStringRef uid = copy_uid(d);
+    if (!uid) return;
+    if (g_last_uid) CFRelease(g_last_uid);
+    g_last_uid = uid;
+}
+
+static void set_default_input(AudioDeviceID d) {
+    AudioObjectSetPropertyData(kAudioObjectSystemObject, &kDefaultIn, 0, NULL, sizeof d, &d);
+}
+
+static void handle_change(void) {
+    AudioDeviceID cur = default_input();
+    if (cur == kAudioObjectUnknown) return;
+    if (!is_bluetooth(cur)) { remember(cur); return; }
+
+    AudioDeviceID target = g_last_uid ? from_uid(g_last_uid) : kAudioObjectUnknown;
+    if (target == kAudioObjectUnknown || !has_input(target) || is_bluetooth(target)) target = builtin_input();
+    if (target != kAudioObjectUnknown && target != cur) set_default_input(target);
+}
+
+static OSStatus on_change(AudioObjectID o, UInt32 n, const AudioObjectPropertyAddress *a, void *ctx) {
+    (void)o; (void)n; (void)a; (void)ctx;
+    dispatch_async(dispatch_get_main_queue(), ^{ handle_change(); });
+    return noErr;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--version")) { puts("keepmymic " VERSION); return 0; }
+    if (argc > 1) { fputs("usage: keepmymic [--version]\nRuns in the foreground; use `brew services start keepmymic`.\n", stderr); return 2; }
+
+    handle_change();
+    if (AudioObjectAddPropertyListener(kAudioObjectSystemObject, &kDefaultIn, on_change, NULL) != noErr) {
+        fputs("keepmymic: cannot register CoreAudio listener\n", stderr);
+        return 1;
+    }
+    dispatch_main();
+}
